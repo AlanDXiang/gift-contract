@@ -17,65 +17,62 @@ from pycardano import (
 )
 from gift import WithdrawDatum
 
-# --- CONFIGURATION HELPER ---
 def get_env_val(key):
     val = os.environ.get(key)
     if not val:
         raise Exception(f"Environment variable {key} is not set!")
     return val
 
-# --- SETUP ---
+# --- CONFIGURATION ---
 network = Network.TESTNET
-
-# 1. Load Chain Context
 chain_context = BlockFrostChainContext(
     project_id=get_env_val("BLOCKFROST_ID"),
     base_url=ApiUrls.preprod.value,
 )
 
-# 2. Load Taker Keys (The person unlocking the funds)
+# 1. Load Taker Keys (The person unlocking)
+# We only load the SKey. We derive the VKey and Address from it.
 taker_skey = PaymentSigningKey.load(get_env_val("TAKER_KEY_PATH"))
 taker_vkey = PaymentVerificationKey.from_signing_key(taker_skey)
 taker_address = Address(taker_vkey.hash(), network=network)
 
-# 3. Load Script
+# 2. Load Script
 gift_script = PlutusV3Script.load("build/gift/script.plutus")
 script_hash = plutus_script_hash(gift_script)
 script_address = Address(script_hash, network=network)
 
 # --- RECONSTRUCT DATUM ---
-# We must reconstruct the datum exactly to find the correct UTxO
+# We use the hash from our derived VKey to match the lock
 datum = WithdrawDatum(taker_vkey.hash().to_primitive())
 target_datum_hash = datum_hash(datum)
 
 # --- FIND UTXO ---
-print(f"Searching for UTxOs at {script_address}...")
-utxo_to_spend = None
+print(f"Searching for UTxO at {script_address}...")
+print(f"Looking for Datum Hash: {target_datum_hash}")
 
+utxo_to_spend = None
 for utxo in chain_context.utxos(str(script_address)):
     if utxo.output.datum_hash == target_datum_hash:
         utxo_to_spend = utxo
         break
 
 if not utxo_to_spend:
-    print("No matching UTxO found! Wait for the Lock Tx to confirm or check keys.")
+    print("No matching UTxO found! Wait for confirmation.")
     sys.exit(1)
 
 # --- BUILD TRANSACTION ---
 builder = TransactionBuilder(chain_context)
 
-# 1. Add the Script Input
-# We use Unit() as the redeemer because our validator ignores it
+# 1. Script Input (Redeemer is Unit)
 redeemer = Redeemer(Unit())
 builder.add_script_input(utxo_to_spend, gift_script, datum, redeemer)
 
-# 2. Define Output (Send funds to Taker)
-# We take approx 48 ADA (leaving 2 ADA buffer for fees/min-ada)
+# 2. Output to Taker
 take_output = TransactionOutput(taker_address, 48000000)
 builder.add_output(take_output)
 
-# 3. REQUIRED SIGNER
-# Crucial: We must explicitly state that the Taker is signing this
+# 3. Required Signer
+# We explicitly list our own Hash as a required signer
 builder.required_signers = [taker_vkey.hash()]
 
 # --- SIGN AND SUBMIT ---
