@@ -29,11 +29,11 @@ Built with **Python** using [Opshin](https://github.com/OpShin/opshin) for the c
     ```bash
     cp .env_example .env
     ```
-2.  Edit `.env` and fill in your:
-    * `BLOCKFROST_ID`
-    * `GIVER_KEY_PATH` (Path to the .skey file of the sender)
-    * `TAKER_ADDRESS` (String address of the receiver)
-    * `TAKER_KEY_PATH` (Path to the .skey file of the receiver)
+2.  Edit `.env` and fill in your details:
+    * `BLOCKFROST_ID`: Your project ID from Blockfrost.
+    * `GIVER_KEY_PATH`: Path to the `.skey` file of the sender.
+    * `TAKER_ADDRESS`: String address of the receiver (e.g., `addr_test1...`).
+    * `TAKER_KEY_PATH`: Path to the `.skey` file of the receiver (only needed for unlocking).
 
 ## Usage
 
@@ -42,3 +42,34 @@ Before interacting with the chain, compile the Python contract into Plutus bytec
 
 ```bash
 opshin build gift.py
+
+```
+
+*This creates a `build/gift` directory containing `script.plutus`.*
+
+### 2. Lock Funds (The Giver)
+
+Send ADA to the contract, locking it for the Taker specified in your `.env`.
+
+```bash
+python3 lock.py
+
+```
+
+*Wait ~20-60 seconds for the transaction to be confirmed on-chain.*
+
+### 3. Unlock Funds (The Taker)
+
+Retrieve the ADA from the contract using the Taker's signing key.
+
+```bash
+python3 unlock.py
+
+```
+
+## Project Structure
+
+* `gift.py`: The smart contract logic (written in valid Python).
+* `lock.py`: Off-chain script to send funds to the contract.
+* `unlock.py`: Off-chain script to redeem funds.
+* `build/`: Generated Plutus artifacts.
