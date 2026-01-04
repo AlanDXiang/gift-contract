@@ -1,4 +1,5 @@
 import os
+from dotenv import load_dotenv
 from blockfrost import ApiUrls
 from pycardano import (
     BlockFrostChainContext,
@@ -14,8 +15,11 @@ from pycardano import (
 )
 from gift import WithdrawDatum
 
+# Load environment variables from .env file
+load_dotenv()
+
 def get_env_val(key):
-    val = os.environ.get(key)
+    val = os.getenv(key)
     if not val:
         raise Exception(f"Environment variable {key} is not set!")
     return val
@@ -33,9 +37,7 @@ giver_vkey = PaymentVerificationKey.from_signing_key(giver_skey)
 giver_address = Address(giver_vkey.hash(), network=network)
 
 # 2. Load Taker Address (The recipient)
-# We accept the raw address string (e.g. "addr_test1...")
-# taker_addr_str = get_env_val("TAKER_ADDRESS")
-taker_addr_str = "addr_test1vrexf99tw45k0pzyrqswa6jcac8lfq5zpguey8k75mrjc7qj89ek2"
+taker_addr_str = get_env_val("TAKER_ADDRESS")
 taker_address = Address.from_primitive(taker_addr_str)
 
 # --- CRITICAL STEP: Extract Hash from Address ---
@@ -43,14 +45,16 @@ taker_address = Address.from_primitive(taker_addr_str)
 # We need this hash (as bytes) to create the Datum.
 taker_pkh_bytes = taker_address.payment_part.to_primitive()
 
-print(f"Giver: {giver_address}")
-print(f"Taker Address: {taker_address}")
-print(f"Taker PubKeyHash (derived): {taker_pkh_bytes.hex()}")
+print(f"Loaded Giver: {giver_address}")
+print(f"Target Taker: {taker_address}")
 
 # 3. Load Script
+# Ensure the script is built first using `opshin build gift.py`
 gift_script = PlutusV3Script.load("build/gift/script.plutus")
 script_hash = plutus_script_hash(gift_script)
 script_address = Address(script_hash, network=network)
+
+print(f"Contract Address: {script_address}")
 
 # --- BUILD TRANSACTION ---
 builder = TransactionBuilder(chain_context)
@@ -60,6 +64,7 @@ builder.add_input_address(giver_address)
 datum = WithdrawDatum(taker_pkh_bytes)
 
 # Output: Script Address + 50 ADA + Datum Hash
+# We attach the datum_hash so the datum itself is stored off-chain (common pattern)
 builder.add_output(
     TransactionOutput(
         script_address,
