@@ -84,7 +84,7 @@ datum = WithdrawDatum(
 builder.add_output(
     TransactionOutput(
         script_address,
-        50000000,
+        52000000,
         datum=datum
     )
 )

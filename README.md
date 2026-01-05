@@ -1,21 +1,30 @@
-# Cardano Gift Smart Contract (Opshin + PyCardano)
+# Cardano Vesting Smart Contract (Opshin + PyCardano)
 
-A simple "Gift" smart contract on the Cardano blockchain. This project demonstrates how to lock funds that can only be retrieved by a specific wallet address (PubKeyHash).
+A time-locked **Vesting** smart contract on the Cardano blockchain. This project demonstrates how to lock funds that can only be retrieved by a specific wallet address **after** a specific deadline has passed.
 
-Built with **Python** using [Opshin](https://github.com/OpShin/opshin) for the contract and [PyCardano](https://github.com/Python-Cardano/pycardano) for off-chain interaction.
+Built with **Python** using:
+* [Opshin](https://github.com/OpShin/opshin): For writing the on-chain validation logic in Python.
+* [PyCardano](https://github.com/Python-Cardano/pycardano): For building off-chain transactions (TxBuilder) and interacting with Blockfrost.
+
+## Features
+
+* **Time-Lock Enforcement:** Funds are locked until a specific timestamp (POSIX time).
+* **Signature Verification:** Only the specified beneficiary (PubKeyHash) can claim the funds.
+* **Inline Datums:** Uses CIP-32 Inline Datums for full transparency and easier data retrieval.
+* **Validity Intervals:** Demonstrates how to handle slot-based validity ranges in Cardano transactions.
 
 ## Prerequisites
 
 1.  **Python 3.8+**
 2.  **Blockfrost API Key** for the Preprod testnet.
-3.  **Cardano Wallet Keys** (Signing Key and Address).
+3.  **Cardano Wallet Keys** (Signing Key and Address) for both a **Giver** and a **Taker**.
 
 ## Installation
 
 1.  **Clone the repository and set up a virtual environment:**
     ```bash
     python3 -m venv venv
-    source venv/bin/activate
+    source venv/bin/activate  # Windows: venv\Scripts\activate
     ```
 
 2.  **Install dependencies:**
@@ -33,7 +42,7 @@ Built with **Python** using [Opshin](https://github.com/OpShin/opshin) for the c
     * `BLOCKFROST_ID`: Your project ID from Blockfrost.
     * `GIVER_KEY_PATH`: Path to the `.skey` file of the sender.
     * `TAKER_ADDRESS`: String address of the receiver (e.g., `addr_test1...`).
-    * `TAKER_KEY_PATH`: Path to the `.skey` file of the receiver (only needed for unlocking).
+    * `TAKER_KEY_PATH`: Path to the `.skey` file of the receiver (required for unlocking).
 
 ## Usage
 
@@ -49,27 +58,36 @@ opshin build gift.py
 
 ### 2. Lock Funds (The Giver)
 
-Send ADA to the contract, locking it for the Taker specified in your `.env`.
+Open `lock.py` and set your desired `wait_minutes` (default is 5 minutes). Then run:
 
 ```bash
 python3 lock.py
 
 ```
 
-*Wait ~20-60 seconds for the transaction to be confirmed on-chain.*
+* Calculates the unlock deadline (Current Time + Wait Time).
+* Sends ADA to the script address with an **Inline Datum** containing the deadline and beneficiary hash.
 
 ### 3. Unlock Funds (The Taker)
 
-Retrieve the ADA from the contract using the Taker's signing key.
+Run the unlock script to check if funds are available.
 
 ```bash
 python3 unlock.py
 
 ```
 
+* **If the deadline has NOT passed:** The script will detect the UTxO but inform you how many seconds are left. It will not submit a transaction.
+* **If the deadline HAS passed:** The script will:
+1. Validate the deadline against the system time.
+2. Construct a transaction with a valid **Time-to-Live (TTL)** range.
+3. Submit the transaction to claim the funds.
+
+
+
 ## Project Structure
 
-* `gift.py`: The smart contract logic (written in valid Python).
-* `lock.py`: Off-chain script to send funds to the contract.
-* `unlock.py`: Off-chain script to redeem funds.
+* `gift.py`: The Smart Contract. Defines the `WithdrawDatum` and checks `validity_range` vs `deadline`.
+* `lock.py`: Off-chain script. Calculates the deadline, wraps it in a Datum, and locks funds.
+* `unlock.py`: Off-chain script. Finds the UTxO, checks the time, sets the slot validity range, and redeems funds.
 * `build/`: Generated Plutus artifacts.

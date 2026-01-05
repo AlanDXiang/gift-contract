@@ -119,7 +119,7 @@ builder.add_script_input(utxo_to_spend, gift_script, None, redeemer)
 
 # 3. Output to Taker
 # We calculate a flat amount (e.g. 48 ADA) or you could calculate (input_amount - fee)
-builder.add_output(TransactionOutput(taker_address, 48000000))
+builder.add_output(TransactionOutput(taker_address, 50000000))
 
 # 4. Required Signer
 builder.required_signers = [taker_vkey.hash()]
